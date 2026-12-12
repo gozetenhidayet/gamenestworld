@@ -1,0 +1,205 @@
+/* GameNest World — shared site stylesheet for homepage, legal pages and
+   per-game guide pages that have no inline <style> of their own.
+   Professional, modern, mobile-first. */
+
+:root{
+  --ink:#1e293b;
+  --muted:#64748b;
+  --bg:#f3f4f9;
+  --card:#ffffff;
+  --border:#e2e8f0;
+  --accent:#6366f1;
+  --accent2:#ec4899;
+  --radius:16px;
+  --shadow:0 4px 16px rgba(30,41,59,.08);
+  --shadow-lg:0 12px 32px rgba(99,102,241,.18);
+}
+
+*{box-sizing:border-box}
+
+html{scroll-behavior:smooth}
+
+body{
+  margin:0;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color:var(--ink);
+  background:
+    radial-gradient(circle at 10% 0%, #fef3c7 0%, transparent 40%),
+    radial-gradient(circle at 90% 10%, #dbeafe 0%, transparent 45%),
+    radial-gradient(circle at 50% 100%, #fce7f3 0%, transparent 50%),
+    var(--bg);
+  line-height:1.6;
+  min-height:100vh;
+}
+
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* ---------- Header ---------- */
+header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  max-width:1100px;
+  margin:0 auto;
+  padding:20px 20px 12px;
+}
+header > a:first-child{
+  font-size:20px;
+  font-weight:800;
+  color:var(--ink);
+  text-decoration:none;
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+header > a:first-child:hover{text-decoration:none;opacity:.85}
+header > a:last-child{
+  font-weight:700;
+  font-size:14px;
+  color:var(--accent);
+  background:var(--card);
+  border:1px solid var(--border);
+  padding:8px 16px;
+  border-radius:999px;
+  box-shadow:var(--shadow);
+  white-space:nowrap;
+}
+header > a:last-child:hover{text-decoration:none;box-shadow:var(--shadow-lg)}
+
+/* ---------- Main container ---------- */
+main{
+  max-width:1100px;
+  margin:0 auto;
+  padding:8px 20px 56px;
+}
+
+main > h1{
+  font-size:clamp(28px,5vw,44px);
+  font-weight:800;
+  margin:8px 0 12px;
+  letter-spacing:-.02em;
+}
+
+main > p:first-of-type{
+  color:var(--muted);
+  font-size:17px;
+  max-width:720px;
+  margin:0 0 28px;
+}
+
+h2{
+  font-size:20px;
+  font-weight:800;
+  margin:36px 0 10px;
+}
+
+/* ---------- Game grid (homepage) ---------- */
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+  gap:16px;
+  margin-top:8px;
+}
+.card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:18px;
+  box-shadow:var(--shadow);
+  transition:transform .15s ease, box-shadow .15s ease;
+}
+.card:hover{
+  transform:translateY(-3px);
+  box-shadow:var(--shadow-lg);
+}
+.card h2{
+  font-size:17px;
+  margin:0 0 6px;
+}
+.card h2 a{color:var(--ink);text-decoration:none}
+.card h2 a:hover{color:var(--accent)}
+.card p{
+  margin:0;
+  color:var(--muted);
+  font-size:14px;
+}
+
+/* ---------- Per-game guide page ---------- */
+.eyebrow{
+  text-transform:uppercase;
+  letter-spacing:.08em;
+  font-size:12px;
+  font-weight:800;
+  color:var(--accent);
+  margin:0 0 6px;
+}
+
+a.play{
+  display:inline-block;
+  margin:18px 0 8px;
+  padding:14px 28px;
+  border-radius:999px;
+  font-weight:800;
+  font-size:16px;
+  color:#fff;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  box-shadow:var(--shadow-lg);
+  text-decoration:none;
+}
+a.play:hover{
+  text-decoration:none;
+  filter:brightness(1.06);
+  transform:translateY(-1px);
+}
+
+.panel{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:20px 24px;
+  margin:28px 0;
+  box-shadow:var(--shadow);
+}
+.panel h2{margin-top:0}
+
+main ul{
+  padding-left:20px;
+}
+main li{
+  margin:6px 0;
+}
+
+/* ---------- Footer ---------- */
+footer{
+  background:#0f172a;
+  color:#cbd5e1;
+  margin-top:48px;
+  padding:28px 20px;
+}
+footer > div, footer{
+  max-width:1100px;
+  margin:0 auto;
+}
+footer a{
+  color:#e2e8f0;
+  font-weight:600;
+  margin-right:18px;
+  font-size:14px;
+}
+footer a:hover{color:#fff}
+footer p{
+  margin:16px 0 0;
+  font-size:13px;
+  color:#94a3b8;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width:640px){
+  header{padding:16px 16px 8px}
+  main{padding:4px 16px 40px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  .panel{padding:16px 18px}
+  a.play{width:100%;text-align:center}
+}
