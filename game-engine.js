@@ -1,9 +1,11 @@
 /* =========================================================
    GameNest World — Game Engine
-   Professional, self-contained engine for all 58 games.
+   Professional, self-contained engine for all 62 games.
    - Real XP/Level system (50 levels), persisted locally
    - Full keyboard + touch support where relevant
    - Fullscreen support
+   - Lightweight synthesized sound effects (no audio files),
+     with a persisted, one-tap mute control
    - UI chrome translated across all languages the shell supports
    - No fabricated stats: every number shown is real, computed
      from actual gameplay in this session/device.
@@ -247,6 +249,72 @@ function gameLabel(id){
 }
 
 /* ============================================================
+   1b. SOUND — lightweight Web Audio synth. No audio files, so it
+   works instantly on a static host with zero extra requests, and
+   never throws if Web Audio is unavailable (older browsers, some
+   embedded webviews, autoplay-restricted contexts before a user
+   gesture). Mute state is a single persisted preference shared by
+   every game, with one toggle button in the modal header.
+   ============================================================ */
+var _gnwActx = null;
+function gnwActx(){
+  if(_gnwActx) return _gnwActx;
+  try{ _gnwActx = new (window.AudioContext || window.webkitAudioContext)(); }
+  catch(e){ _gnwActx = false; }
+  return _gnwActx;
+}
+function gnwSoundOn(){
+  try{ return localStorage.getItem('gnw_sound') !== '0'; }catch(e){ return true; }
+}
+function gnwSoundIcon(){ return gnwSoundOn() ? '🔊' : '🔇'; }
+window.toggleSound = function(){
+  var on = !gnwSoundOn();
+  try{ localStorage.setItem('gnw_sound', on ? '1' : '0'); }catch(e){}
+  document.querySelectorAll('.gnw-sound-btn').forEach(function(b){
+    b.textContent = gnwSoundIcon();
+    b.setAttribute('aria-pressed', on ? 'false' : 'true');
+  });
+  if(on) window.playSound('click');
+};
+
+function gnwTone(ctx, freq, start, dur, opts){
+  opts = opts || {};
+  var o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = opts.type || 'sine';
+  o.frequency.setValueAtTime(freq, start);
+  if(opts.slideTo) o.frequency.exponentialRampToValueAtTime(opts.slideTo, start + dur);
+  var peak = opts.gain != null ? opts.gain : 0.15;
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.exponentialRampToValueAtTime(peak, start + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  o.connect(g); g.connect(ctx.destination);
+  o.start(start); o.stop(start + dur + 0.02);
+}
+
+var GNW_SFX = {
+  click:   function(ctx,t){ gnwTone(ctx, 740, t, 0.05, {type:'triangle', gain:0.10}); },
+  move:    function(ctx,t){ gnwTone(ctx, 420, t, 0.045,{type:'square',   gain:0.08}); },
+  pop:     function(ctx,t){ gnwTone(ctx, 520, t, 0.08, {type:'sine',     gain:0.12, slideTo:760}); },
+  correct: function(ctx,t){ gnwTone(ctx, 660, t, 0.09, {type:'sine',   gain:0.14}); gnwTone(ctx, 990, t+0.07, 0.12, {type:'sine', gain:0.13}); },
+  wrong:   function(ctx,t){ gnwTone(ctx, 260, t, 0.17, {type:'sawtooth', gain:0.12, slideTo:140}); },
+  coin:    function(ctx,t){ gnwTone(ctx, 988, t, 0.045,{type:'square', gain:0.10}); gnwTone(ctx, 1319, t+0.045, 0.09, {type:'square', gain:0.10}); },
+  life:    function(ctx,t){ gnwTone(ctx, 784, t, 0.09, {type:'sine', gain:0.13}); gnwTone(ctx, 1047, t+0.09, 0.14, {type:'sine', gain:0.13}); },
+  levelup: function(ctx,t){ [523,659,784,1047].forEach(function(f,i){ gnwTone(ctx, f, t+i*0.09, 0.16, {type:'triangle', gain:0.14}); }); },
+  finish:  function(ctx,t){ gnwTone(ctx, 587, t, 0.12, {type:'triangle', gain:0.13}); gnwTone(ctx, 880, t+0.1, 0.22, {type:'triangle', gain:0.14}); },
+  tick:    function(ctx,t){ gnwTone(ctx, 880, t, 0.03, {type:'square', gain:0.06}); }
+};
+
+window.playSound = function(name){
+  if(!gnwSoundOn()) return;
+  var ctx = gnwActx();
+  if(!ctx) return;
+  try{
+    if(ctx.state === 'suspended') ctx.resume();
+    (GNW_SFX[name] || GNW_SFX.click)(ctx, ctx.currentTime);
+  }catch(e){}
+};
+
+/* ============================================================
    2. LEVEL / XP SYSTEM (real, 50 levels, persisted locally)
    ============================================================ */
 var MAX_LEVEL = 50;
@@ -287,8 +355,12 @@ window.earnXP = function(amount, reason){
   var afterLvl = levelFromXP(after);
   updateHeaderXP();
   showToast('+' + amount + ' XP' + (reason ? ' \u00b7 ' + reason : ''));
+  window.playSound('coin');
   if(afterLvl > beforeLvl){
-    setTimeout(function(){ showToast('\u2b50 ' + gt('levelUp') + ' Lv.' + afterLvl); }, 900);
+    setTimeout(function(){
+      showToast('\u2b50 ' + gt('levelUp') + ' Lv.' + afterLvl);
+      window.playSound('levelup');
+    }, 900);
   }
 };
 
@@ -309,6 +381,7 @@ window.gainLive = function(n){
   cur += n;
   try{ localStorage.setItem('gnw_lives', String(cur)); }catch(e){}
   showToast('+' + n + ' ' + gt('lives'));
+  window.playSound('life');
 };
 
 /* Daily streak: increments once per new calendar day the person plays */
@@ -357,7 +430,14 @@ function modalBoxEl(){ return document.getElementById('modal-box'); }
 function openModalShell(id, meta){
   var ov = overlayEl(), box = modalBoxEl();
   if(!ov || !box) return;
-  ov.classList.add('open');
+  ov.classList.add('active');
+  /* Open big by default, like a real app/game screen, instead of a small
+     centered card — on phones the dedicated mobile layout already goes
+     edge-to-edge, so this large-desktop-window treatment is only added
+     above that breakpoint to avoid fighting the mobile layout. True,
+     OS-level fullscreen (hiding the browser chrome) is still a separate,
+     opt-in step via the ⛶ button. */
+  if(window.innerWidth > 768) ov.classList.add('gnw-fullscreen-on');
   document.body.style.overflow = 'hidden';
   box.innerHTML =
     '<div id="gw">' +
@@ -365,8 +445,9 @@ function openModalShell(id, meta){
         '<div class="gnw-game-hud">' +
           '<div class="gnw-game-title">' + (meta.icon||'\ud83c\udfae') + ' <span>' + gameLabel(id) + '</span></div>' +
           '<div style="display:flex;gap:6px;align-items:center;">' +
-            '<button type="button" onclick="window._gnwToggleFullscreen()" aria-label="' + gt('fullscreen') + '" title="' + gt('fullscreen') + '">\u26f6</button>' +
-            '<button type="button" onclick="window._gnwCloseModal()" aria-label="' + gt('close') + '" title="' + gt('close') + '">\u2715</button>' +
+            '<button type="button" class="gnw-sound-btn" onclick="window.toggleSound()" aria-label="Sound" aria-pressed="' + (gnwSoundOn()?'false':'true') + '" title="Sound">' + gnwSoundIcon() + '</button>' +
+            '<button type="button" onclick="window.playSound(\'click\');window._gnwToggleFullscreen()" aria-label="' + gt('fullscreen') + '" title="' + gt('fullscreen') + '">\u26f6</button>' +
+            '<button type="button" onclick="window.playSound(\'click\');window._gnwCloseModal()" aria-label="' + gt('close') + '" title="' + gt('close') + '">\u2715</button>' +
           '</div>' +
         '</div>' +
         '<div id="gnw-stage-body"></div>' +
@@ -377,7 +458,7 @@ function openModalShell(id, meta){
 window._gnwCloseModal = function(){
   var ov = overlayEl();
   if(_activeCleanup){ try{ _activeCleanup(); }catch(e){} _activeCleanup = null; }
-  if(ov){ ov.classList.remove('open'); ov.classList.remove('gnw-fullscreen-on'); }
+  if(ov){ ov.classList.remove('active'); ov.classList.remove('gnw-fullscreen-on'); }
   document.body.style.overflow = '';
   if(document.fullscreenElement){ try{ document.exitFullscreen(); }catch(e){} }
   _activeGameId = null;
@@ -437,7 +518,8 @@ function endScreen(opts){
   var body = stageBody();
   if(body) body.innerHTML = html;
   var btn = document.getElementById('gnw-replay-btn');
-  if(btn) btn.addEventListener('click', opts.onReplay);
+  if(btn) btn.addEventListener('click', function(){ window.playSound('click'); opts.onReplay(); });
+  window.playSound(isNewBest ? 'levelup' : 'finish');
   if(opts.xp) window.earnXP(opts.xp, gameLabel(_activeGameId));
 }
 window._gnwEndScreen = endScreen;
@@ -453,6 +535,7 @@ window.openGame = function(id){
   if(!meta){ console.warn('Unknown game id', id); return; }
   _activeGameId = id;
   bumpStreak();
+  window.playSound('click');
   openModalShell(id, meta);
   var eng = ENGINES[meta.engine];
   if(eng && eng.start){
@@ -1175,7 +1258,7 @@ function mcOptions(correct, spread){
 function renderMC(id, state, genFn, xpPer, bestKey, total){
   var s = state;
   var body = stageBody();
-  var p = genFn();
+  var p = genFn(s.i, total);
   s.current = p;
   var opts = mcOptions(p.ans, Math.max(3, Math.round(p.ans*0.3)+2));
   body.innerHTML =
@@ -1203,9 +1286,13 @@ function renderMC(id, state, genFn, xpPer, bestKey, total){
   });
 }
 
-ENGINES.mathbasic = { start: function(id){ var s={i:0,score:0}; renderMC(id, s, function(){return genArith(30,['+','-']);}, 6, 'gnw_best_mathbasic', 12); return function(){}; } };
-ENGINES.mathquiz = { start: function(id){ var s={i:0,score:0}; renderMC(id, s, function(){return genArith(15,['+','-','\u00d7']);}, 7, 'gnw_best_mathquiz', 10); return function(){}; } };
-ENGINES.times = { start: function(id){ var s={i:0,score:0}; renderMC(id, s, function(){ var a=rnd(11)+2,b=rnd(11)+2; return {q:a+' \u00d7 '+b, ans:a*b}; }, 6, 'gnw_best_times', 12); return function(){}; } };
+/* Difficulty ramps from easy to hard across the round: question 1 uses
+   the base range, the last question uses up to ~2.2x it, so every
+   round genuinely gets harder instead of staying flat. */
+function diffScale(i, total){ return 1 + 1.2 * (total>1 ? i/(total-1) : 0); }
+ENGINES.mathbasic = { start: function(id){ var s={i:0,score:0}; renderMC(id, s, function(i,total){return genArith(Math.round(30*diffScale(i,total)),['+','-']);}, 6, 'gnw_best_mathbasic', 12); return function(){}; } };
+ENGINES.mathquiz = { start: function(id){ var s={i:0,score:0}; renderMC(id, s, function(i,total){return genArith(Math.round(15*diffScale(i,total)),['+','-','\u00d7']);}, 7, 'gnw_best_mathquiz', 10); return function(){}; } };
+ENGINES.times = { start: function(id){ var s={i:0,score:0}; renderMC(id, s, function(i,total){ var top=Math.round(11*diffScale(i,total)); var a=rnd(top)+2,b=rnd(top)+2; return {q:a+' \u00d7 '+b, ans:a*b}; }, 6, 'gnw_best_times', 12); return function(){}; } };
 
 /* Math sprint: 30 Qs in 60s, timed */
 ENGINES.mathsprint = {
@@ -2357,7 +2444,7 @@ ENGINES.breakout = {
     return function(){ over=true; cancelAnimationFrame(raf); canvas.removeEventListener('mousemove',move); canvas.removeEventListener('touchmove',move); };
   }
 };
-reg('breakout','memory','\ud83e\uddf1','breakout');
+reg('breakout','classic','\ud83e\uddf1','breakout');
 
 })();
 
